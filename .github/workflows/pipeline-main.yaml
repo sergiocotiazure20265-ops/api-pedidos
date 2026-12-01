@@ -1,0 +1,65 @@
+name: API Pedidos PIPELINE MAIN
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  BUILD:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Compilar e empacotar aplicacao
+        run: ./mvnw -B -DskipTests package
+
+      - name: Preparar pacote para Elastic Beanstalk
+        run: |
+          mkdir deploy
+          cp target/*.jar deploy/application.jar
+          printf 'web: java -Dserver.port=5000 -jar application.jar\n' > deploy/Procfile
+          cd deploy
+          zip ../target/deploy.zip application.jar Procfile
+
+      - name: Publicar pacote de build
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-pedidos-deploy
+          path: target/deploy.zip
+          if-no-files-found: error
+
+  TESTS:
+    runs-on: ubuntu-latest
+    needs: BUILD
+    steps:
+      - name: Exibir hello world
+        run: echo "Hello world"
+
+  DEPLOY:
+    runs-on: ubuntu-latest
+    needs: TESTS
+    steps:
+      - name: Baixar pacote de build
+        uses: actions/download-artifact@v4
+        with:
+          name: api-pedidos-deploy
+
+      - name: Publicar no AWS Elastic Beanstalk
+        uses: einaregilsson/beanstalk-deploy@v22
+        with:
+          aws_access_key: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws_secret_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          application_name: api-pedidos
+          environment_name: Api-pedidos-env
+          region: us-east-2
+          version_label: api-pedidos-${{ github.sha }}
+          deployment_package: deploy.zip
