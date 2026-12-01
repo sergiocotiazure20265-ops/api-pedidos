@@ -9,51 +9,42 @@ jobs:
   BUILD:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Configurar Java
+      - name: Configurar Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: '21'
           cache: maven
 
-      - name: Compilar e empacotar aplicacao
-        run: ./mvnw -B -DskipTests package
+      - name: Compilar e empacotar (sem testes)
+        run: mvn -B package -DskipTests
 
-      - name: Preparar pacote para Elastic Beanstalk
-        run: |
-          mkdir deploy
-          cp target/*.jar deploy/application.jar
-          printf 'web: java -Dserver.port=5000 -jar application.jar\n' > deploy/Procfile
-          cd deploy
-          zip ../target/deploy.zip application.jar Procfile
-
-      - name: Publicar pacote de build
+      - name: Publicar artefato
         uses: actions/upload-artifact@v4
         with:
-          name: api-pedidos-deploy
-          path: target/deploy.zip
-          if-no-files-found: error
+          name: api-pedidos-jar
+          path: target/api-pedidos-*.jar
 
   TESTS:
     runs-on: ubuntu-latest
     needs: BUILD
     steps:
-      - name: Exibir hello world
-        run: echo "Hello world"
+      - name: Hello world
+        run: echo "Hello World"
 
   DEPLOY:
     runs-on: ubuntu-latest
     needs: TESTS
     steps:
-      - name: Baixar pacote de build
+      - name: Baixar artefato
         uses: actions/download-artifact@v4
         with:
-          name: api-pedidos-deploy
+          name: api-pedidos-jar
 
-      - name: Publicar no AWS Elastic Beanstalk
+      - name: Deploy no Elastic Beanstalk
         uses: einaregilsson/beanstalk-deploy@v22
         with:
           aws_access_key: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -61,5 +52,5 @@ jobs:
           application_name: api-pedidos
           environment_name: Api-pedidos-env
           region: us-east-2
-          version_label: api-pedidos-${{ github.sha }}
-          deployment_package: deploy.zip
+          version_label: api-pedidos-${{ github.run_number }}-${{ github.sha }}
+          deployment_package: api-pedidos-0.0.1-SNAPSHOT.jar
